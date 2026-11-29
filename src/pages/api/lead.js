@@ -3,6 +3,7 @@
 // 3 emails : confirmation au prospect + notification à l'équipe (contact@ et Alexis).
 import { attributionLabel } from "../../lib/attribution";
 import { fetchBrevo } from "../../lib/brevo-fetch.mjs";
+import { motifSpam } from "../../lib/lead-antispam.mjs";
 
 export const prerender = false;
 
@@ -89,8 +90,15 @@ export async function POST({ request }) {
     return json({ ok: false, error: "bad_request" }, 400);
   }
 
-  // Anti-spam : honeypot. Un bot remplit le champ caché "website".
-  if (data.website) return json({ ok: true });
+  // Anti-robots (lead-antispam.mjs) : champ piège, horodatage de la page, lien
+  // dans le message, numéro fictif. Le robot reçoit la réponse d'un humain, mais
+  // rien ne part : ni contact CRM, ni notification, ni mail de confirmation. La
+  // ligne de journal Vercel permet de repêcher un faux positif.
+  const motif = motifSpam(data);
+  if (motif) {
+    console.warn(`[lead] rejeté (${motif}) :`, String(data.email || "").slice(0, 120), String(data.page || "").slice(0, 80));
+    return json({ ok: true });
+  }
   if (!data.email) return json({ ok: false, error: "email_required" }, 422);
 
   const tag = TAGS[data.cible] || "Contact_Form";

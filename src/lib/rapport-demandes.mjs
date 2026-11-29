@@ -2,6 +2,7 @@
 // mois, par activité, canal et déclaratif. Module pur, testé sous `node --test`.
 
 import { moteurDe } from "./rapport-moteurs.mjs"
+import { contenuSpam } from "./lead-antispam.mjs"
 
 const CIBLE_LABEL_RAPPORT = {
   LP_Mariage: "Mariage",
@@ -91,6 +92,9 @@ export function buildLeadsData(contacts, ym, moisSoumission = null) {
     const form = String(first(A(x, "FORM")) || "")
     if (!FORMS_DU_SITE.has(form)) continue
     if (isTestEmail(x.email)) continue
+    // Robots entrés avant le filtre de /api/lead (vague du 29/11/2026) : lien dans
+    // le message ou numéro fictif. Même règle que le filtre, pour un seul critère.
+    if (form !== "Newsletter_Form" && contenuSpam(A(x, "MESSAGE"), A(x, "SMS"))) continue
     // Sur liste noire : robots du 19 au 23/10/2026, ou désinscrit. Pas un abonné.
     if (form === "Newsletter_Form") { if (!x.emailBlacklisted) newsletter++; continue }
     demandes.push({

@@ -109,6 +109,8 @@ for (const [path, lang, expectedLabel] of CASES) {
     check(`${path} langue transmise`, payload.lang === lang, `lang=${payload.lang}`);
     check(`${path} honeypot vide`, payload.website === "", `website="${payload.website}"`);
     check(`${path} identifiant de lead`, !!payload.lead_id);
+    // Sans cet horodatage, /api/lead prend la demande pour un robot (lead-antispam.mjs).
+    check(`${path} horodatage anti-robots`, Number(payload.t) > 0 && Date.now() - payload.t >= 3000, `t=${payload.t}`);
     check(`${path} « de la part de » transmis`, payload.de_la_part_de === "Marie Test", `="${payload.de_la_part_de}"`);
     for (const k of PAYLOAD_KEYS) check(`${path} clé ${k}`, k in payload);
   }

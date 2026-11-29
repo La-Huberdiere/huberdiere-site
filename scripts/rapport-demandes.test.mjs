@@ -161,3 +161,14 @@ test("une inscription newsletter sur liste noire ne compte pas", () => {
   // Une vraie demande reste une demande, même si la personne s'est désabonnée depuis.
   assert.equal(ld.total, 1)
 })
+
+test("les robots entrés avant le filtre ne comptent pas comme demandes", () => {
+  // Vague du 29/11/2026 : lien dans le message, numéro fictif +1 202 555.
+  const contacts = [
+    contact("a41weerayut@gmail.com", "Contact_Form", "2026-11-29T08:00:00Z", {
+      MESSAGE: "Wander over and spot what's here-> https://vicecitybet.net", SMS: "12025551015",
+    }),
+    contact("julie@ex.fr", "LP_Mariage", "2026-11-18T08:00:00Z", { MESSAGE: "Mariage en juin 2028" }),
+  ]
+  assert.equal(buildLeadsData(contacts, "2026-11").total, 1)
+})

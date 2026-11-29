@@ -148,6 +148,10 @@ const trustLines = [responseLine || L.reassurance[0], ...L.reassurance.slice(1)]
       return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
     }
 
+    // Horodatage du chargement, contrôlé par /api/lead (lead-antispam.mjs) : un
+    // robot qui poste sans exécuter la page, ou en moins de 3 secondes, est écarté.
+    const t0 = Date.now();
+
     let formStarted = false;
     form.addEventListener(
       "focusin",
@@ -200,6 +204,7 @@ const trustLines = [responseLine || L.reassurance[0], ...L.reassurance.slice(1)]
       if (data.attribution !== "bouche-a-oreille") delete data.de_la_part_de;
       data.lang = (document.documentElement.lang || "fr").slice(0, 2);
       data.browser_lang = navigator.language || "";
+      data.t = t0;
       const qp = new URLSearchParams(location.search);
       const cookie = (n) => (document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)")) || [])[1] || "";
       // Attribution : UTM de l'URL courante (last-touch taggé) sinon first-touch du cookie ;
