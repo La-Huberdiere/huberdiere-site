@@ -26,6 +26,7 @@ import { renderEncartConcurrents, renderLienSatisfaction, renderEncartMission } 
 import { renderNewsletters } from "./rapport-newsletter.mjs"
 import { renderBrandChart } from "./rapport-graphique.mjs"
 import { serieHistorique, serieDepuis, renderBarres, renderCarte } from "./rapport-evolution.mjs"
+import { recherchesGsc, renderRecherches } from "./rapport-recherches.mjs"
 import { positionsVoisins, renderVoisins, aDesVoisins, pageLaPlusComplete } from "./rapport-voisins.mjs"
 import { fenetresDeJours, pointDeComparaison, moisDecales } from "./rapport-periodes.mjs"
 import { BRAND_KEYWORDS, GSC_BRAND_REGEX } from "./rapport-marque.mjs"
@@ -476,6 +477,30 @@ async function pullGscMois(ym) {
     return serie.length ? serie : null
   } catch (e) {
     console.error("[rapport] clics Google par mois KO :", e.message)
+    return null
+  }
+}
+
+// « Où vous sortez dans Google » (rapport-recherches.mjs) : recherches réelles du
+// mois et du mois d'avant, pour l'évolution des places. Figées dans l'instantané.
+async function pullRecherches(ym) {
+  try {
+    const token = await gscToken()
+    if (!token) return null
+    const url = `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(GSC_SITE)}/searchAnalytics/query`
+    const lire = async (m) => {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ startDate: `${m}-01`, endDate: monthEndYMD(m), dimensions: ["query", "page"], rowLimit: 5000, type: "web" }),
+      })
+      if (!r.ok) throw new Error(`GSC ${r.status} : ${(await r.text()).slice(0, 200)}`)
+      return (await r.json()).rows ?? []
+    }
+    const [cur, avant] = await Promise.all([lire(ym), lire(moisDecales(ym, -1))])
+    return recherchesGsc(cur, avant, GSC_BRAND_REGEX)
+  } catch (e) {
+    console.error("[rapport] recherches Search Console KO :", e.message)
     return null
   }
 }
@@ -1124,7 +1149,7 @@ export function renderGains(opportunities) {
 }
 
 function renderHtml(data) {
-  const { month, serp, gbp, llm, articles, history, exec, leads, traffic, bing = null, brand, competitors, ia, aPortee, gscPositions, gscMois = null } = data
+  const { month, serp, gbp, llm, articles, history, exec, leads, traffic, bing = null, brand, competitors, ia, aPortee, gscPositions, gscMois = null, recherches = null } = data
   const monthLabel = monthLong(month)
   // Recherches réellement relevées ce mois-ci : les autres ne sont ni gagnées ni perdues.
   const serpMesure = serp.filter((s) => s.releve !== false)
@@ -1266,6 +1291,7 @@ function renderHtml(data) {
   .bc-leg{font-size:12px;color:var(--gris);margin:6px 0 0}
   .deux-graph{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   .articles-mois{font-size:14px;margin:12px 2px 0}
+  .sous-tableau{font-weight:600;font-size:14px;margin:18px 2px 0}
   details.lire{margin-top:44px;background:#fff;border:1px solid #e6e1d6;border-radius:4px;padding:14px 18px;font-size:14px}
   details.lire summary{cursor:pointer;font-weight:600;color:var(--bordeaux)}
   details.lire ul{margin:10px 0 0;padding-left:18px}
@@ -1421,7 +1447,7 @@ function renderHtml(data) {
   <p class="lead">Comptés par votre Search Console, toutes recherches confondues.</p>
   <div class="deux-graph">${renderBarres(ptsClics, { titre: "Clics vers le site" })}${renderBarres(ptsAffichages, { titre: "Affichages dans les résultats" })}</div>
   ${ptsClics.at(-1)?.provisoire ? '<p class="note">Pointillé : mois pas encore consolidé par Google (3 jours de délai).</p>' : ""}` : `<h2>Votre site dans Google</h2>`}
-  ${aPortee ? renderAPortee(aPortee, (p) => libellePage(p, cartePages(articles))) : renderGains(opportunities)}
+  ${recherches ? renderRecherches(recherches, (p) => libellePage(p, cartePages(articles))) : aPortee ? renderAPortee(aPortee, (p) => libellePage(p, cartePages(articles))) : renderGains(opportunities)}
   ${renderBing(bing, monthLabel)}
   ${renderEncartConcurrents(ENCARTS[month]?.concurrents)}
 
@@ -1539,9 +1565,9 @@ export async function generateReport(prevHistory = [], month = null, openseo = n
   // affichait depuis septembre (décision du 26/10/2026, ne pas brûler de crédits).
   const serpOpenseo = Array.isArray(openseo?.serp?.keywords) && openseo.serp.keywords.length > 0
   const ia = iaDepuisOpenseo(openseo?.ia)
-  const [serp, gbp, llm, leads, traffic, brand, competitors, aPortee, gscPositions, bing, gscMois] = await Promise.all([
+  const [serp, gbp, llm, leads, traffic, brand, competitors, aPortee, gscPositions, bing, gscMois, recherches] = await Promise.all([
     serpOpenseo ? serpDepuisOpenseo(openseo, KEYWORDS, COMPETITORS, DOMAIN) : pullSerp(),
-    pullGbp(), ia ? [] : pullLlm(), pullLeads(ym), pullUmami(ym), pullBrand(ym), Promise.resolve(pullCompetitors()), pullAPortee(ym), pullGscPositions(ym), pullBing(ym), pullGscMois(ym),
+    pullGbp(), ia ? [] : pullLlm(), pullLeads(ym), pullUmami(ym), pullBrand(ym), Promise.resolve(pullCompetitors()), pullAPortee(ym), pullGscPositions(ym), pullBing(ym), pullGscMois(ym), pullRecherches(ym),
   ])
   const mesures = { serp: serpOpenseo ? "openseo" : "dataforseo", ia: ia ? "openseo" : "dataforseo" }
   // Borne de publication : aujourd'hui pour le mois courant, fin de mois pour un
@@ -1589,7 +1615,7 @@ export async function generateReport(prevHistory = [], month = null, openseo = n
   // Tout ce dont le rendu a besoin, figé tel quel. `exec` en est exclu : c'est du
   // texte dérivé, on le recalcule au rendu pour qu'un changement de formulation
   // profite aussi aux mois passés.
-  const snapshot = { month: ym, serp, gbp, llm, ia, aPortee, gscPositions, gscMois, mesures, articles, history, leads, traffic, bing, brand, competitors }
+  const snapshot = { month: ym, serp, gbp, llm, ia, aPortee, gscPositions, gscMois, recherches, mesures, articles, history, leads, traffic, bing, brand, competitors }
   const exec = buildExec({ month: ym, serp, articlesNew, citedTotal, answeredTotal, gbp, leads, ia })
   const html = renderHtml({ ...snapshot, exec })
   const apercus = ia ? bilanApercus(ia) : null
@@ -1647,8 +1673,8 @@ export async function completerInstantane(snap, { serp: relever = false } = {}) 
   // part désormais le 1er avec des relevés du 1er, un relevé plus tardif daterait
   // le mois d'un autre. Utilisé le 01/10/2026 pour septembre, dont les pages de
   // résultats du 30/09 étaient tronquées. Coût : 0,3 à 0,6 $ de DataForSEO.
-  const [leads, traffic, brand, serpBrut, gscPositions, bing, gscMois] = await Promise.all([pullLeads(ym), pullUmami(ym), pullBrand(ym), relever ? pullSerp() : null, pullGscPositions(ym), pullBing(ym), pullGscMois(ym)])
-  const out = { ...snap, leads: leads ?? snap.leads, traffic: traffic ?? snap.traffic, bing: bing ?? snap.bing ?? null, brand: brand ?? snap.brand, gscPositions: gscPositions ?? snap.gscPositions, gscMois: gscMois ?? snap.gscMois ?? null, complete: now.toISOString() }
+  const [leads, traffic, brand, serpBrut, gscPositions, bing, gscMois, recherches] = await Promise.all([pullLeads(ym), pullUmami(ym), pullBrand(ym), relever ? pullSerp() : null, pullGscPositions(ym), pullBing(ym), pullGscMois(ym), pullRecherches(ym)])
+  const out = { ...snap, leads: leads ?? snap.leads, traffic: traffic ?? snap.traffic, bing: bing ?? snap.bing ?? null, brand: brand ?? snap.brand, gscPositions: gscPositions ?? snap.gscPositions, gscMois: gscMois ?? snap.gscMois ?? null, recherches: recherches ?? snap.recherches ?? null, complete: now.toISOString() }
   const serp = serpBrut
   // Deux relevés du même jour se complètent : une recherche ratée par le second
   // garde le résultat du premier, s'il avait été lu sur une page complète
@@ -1687,7 +1713,7 @@ export async function completerInstantane(snap, { serp: relever = false } = {}) 
  */
 export function renderFromSnapshot(instantane) {
   const snap = garderRecherchesSuivies(instantane, KEYWORDS.map((k) => k.keyword))
-  const { month, serp, gbp, llm = [], ia = null, aPortee = null, gscPositions = null, gscMois = null, articles, history, leads, traffic, bing = null, brand, competitors } = snap
+  const { month, serp, gbp, llm = [], ia = null, aPortee = null, gscPositions = null, gscMois = null, recherches = null, articles, history, leads, traffic, bing = null, brand, competitors } = snap
   if (!month || !Array.isArray(serp) || !(Array.isArray(snap.llm) || ia)) {
     throw new Error("Instantané incomplet : month, serp et llm (ou ia) sont requis.")
   }
@@ -1697,5 +1723,5 @@ export function renderFromSnapshot(instantane) {
   }
   const articlesNew = (articles ?? []).filter((a) => (a.publishedAt || "").slice(0, 7) === month).length
   const exec = buildExec({ month, serp, articlesNew, citedTotal, answeredTotal, gbp, leads, ia })
-  return renderHtml({ month, serp, gbp, llm, ia, aPortee, gscPositions, gscMois, articles: articles ?? [], history: history ?? [], exec, leads, traffic, bing, brand, competitors })
+  return renderHtml({ month, serp, gbp, llm, ia, aPortee, gscPositions, gscMois, recherches, articles: articles ?? [], history: history ?? [], exec, leads, traffic, bing, brand, competitors })
 }
