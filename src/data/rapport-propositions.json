@@ -44,5 +44,39 @@
         "texte": "Retrouver la plateforme qui publie « Château de la Huberdière - Junior Suite Allium » : elle annonce 11 chambres et 15 personnes, au lieu de 10 chambres et 21 couchages."
       }
     ]
+  },
+  "2026-11": {
+    "alexis": [
+      {
+        "titre": "Articles de décembre",
+        "texte": "Où dormir à Amboise (sorti le 2), le mariage au printemps (le 9), les vignobles de Vouvray et Montlouis (le 16), et ce qui distingue un hôtel de charme d'une chambre d'hôtes (le 23)."
+      },
+      {
+        "titre": "Articles de janvier",
+        "texte": "Dix lieux de mariage en Touraine (le 2), le Clos Lucé et Chenonceau depuis le château (le 16), et le prix d'un séminaire résidentiel dès vos réponses."
+      },
+      {
+        "titre": "Réservation directe sur Google",
+        "texte": "Brancher les liens de réservation gratuits de Google sur Octorate : votre fiche ne montre aujourd'hui que les plateformes payantes, jamais votre réservation en direct."
+      },
+      {
+        "titre": "Fiche Google",
+        "texte": "Le post de décembre, et les photos que vous nous transmettrez."
+      }
+    ],
+    "client": [
+      {
+        "titre": "Prix du séminaire",
+        "texte": "Répondre aux 10 questions envoyées le 20 novembre : l'article sur le prix d'un séminaire résidentiel part dès réception."
+      },
+      {
+        "titre": "Photos pour la fiche Google",
+        "texte": "Déposer une dizaine de photos par mois sur le Drive, saison par saison."
+      },
+      {
+        "titre": "Restauration",
+        "texte": "Nous écrire la consigne sur la table du jeudi : rien ne change sur le site avant."
+      }
+    ]
   }
 }

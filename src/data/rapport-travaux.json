@@ -63,8 +63,44 @@
   ],
   "2026-11": [
     {
+      "titre": "Articles",
+      "texte": "Quatre articles publiés les 2, 9, 16 et 23 novembre, en français, en anglais et en italien. Les quatre de décembre sont écrits, traduits et programmés, et deux de janvier sont déjà prêts."
+    },
+    {
+      "titre": "Site plus rapide sur téléphone",
+      "texte": "Galerie allégée d'un tiers au chargement (2,1 Mo à 1,4 Mo), photos des chambres de la page séjour de 3,4 Mo à 1,2 Mo, pages mariage et famille jusqu'à un tiers plus légères, photos d'ouverture en format AVIF. Les outils de statistiques et le module de réservation se chargent après la page au lieu de la retarder : la page est prête en 5,4 s au lieu de 7,9 s sur un téléphone en réseau moyen. Google tient compte de cette vitesse dans son classement."
+    },
+    {
+      "titre": "Pages qui ne sautent plus",
+      "texte": "Le texte et les boutons ne bougent plus pendant le chargement (polices, module de réservation, bandeau des cookies) : l'indice de stabilité mesuré par Google passe de 0,12 à 0 sur l'accueil, sous le seuil de 0,1 que Google demande."
+    },
+    {
+      "titre": "Accessibilité et lisibilité",
+      "texte": "Les 120 pages du site contrôlées en cinq tailles d'écran : aucun lien cassé, aucun texte qui déborde. Les descriptions des photos sont traduites en anglais et en italien, le pied de page est lisible sur téléphone, les animations se coupent pour les visiteurs qui l'ont demandé, et « 2 h 20 », les prix et les milliers ne se coupent plus en fin de ligne."
+    },
+    {
+      "titre": "Titres dans Google",
+      "texte": "Les titres des pages tels que Google les affiche sont raccourcis : 84 dépassaient la longueur affichée et étaient coupés, il en reste 15, sur des pages que nous suivons dans ce rapport avant d'y toucher."
+    },
+    {
+      "titre": "Formulaire plus sûr",
+      "texte": "Une demande part désormais même si l'outil de contacts tarde à répondre : le visiteur n'attend jamais plus de 8 secondes."
+    },
+    {
+      "titre": "Corrections du site",
+      "texte": "L'article sur le séminaire de direction donne vos vrais prix : résidentiel à partir de 250 € HT en demi-pension et 290 € HT en pension complète, 70 € HT étant la journée d'étude. L'article sur les nuits en château répond aussi à « hôtel château de la Loire », comme proposé le mois dernier."
+    },
+    {
       "titre": "Formulaire protégé des robots",
       "texte": "Le 29 novembre au matin, des robots ont envoyé 15 fausses demandes par la page contact, toutes avec un lien vers un site de paris en ligne et un faux numéro américain. Elles sont supprimées du CRM et ne comptent pas dans ce rapport. Le formulaire écarte désormais ce type d'envoi sans rien changer pour vos visiteurs : aucune case à cocher, aucune étape en plus."
+    },
+    {
+      "titre": "Fréquentation : une vague de robots",
+      "texte": "Du 11 au 25 novembre, environ 4 000 visites de robots, venues surtout de Singapour, ont ouvert la seule page d'accueil quelques secondes. Elles gonflent les chiffres de fréquentation plus bas : hors robots, le site a reçu environ 1 150 visiteurs, autant qu'en octobre (1 248). Aucune demande n'en vient."
+    },
+    {
+      "titre": "Fiche Google",
+      "texte": "Un post d'hiver publié le 27 novembre : les salons, la privatisation du week-end et un lien vers la page séjour."
     }
   ]
 }
