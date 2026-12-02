@@ -47,6 +47,7 @@ const COVERS = [
   { slug: "ou-dormir-a-amboise", dir: PUBLIC, photo: "images/bibliotheque/chambres/chambre-01.jpg" },
   { slug: "mariage-printemps-chateau", dir: PUBLIC, photo: "images/bibliotheque/chateau-exterieur/chateau-exterieur-16.jpg" },
   { slug: "vignobles-vouvray-montlouis", dir: PUBLIC, photo: "images/bibliotheque/chateau-exterieur/chateau-exterieur-14.jpg" },
+  { slug: "visiter-clos-luce-chenonceau", dir: PUBLIC, photo: "images/bibliotheque/chateau-exterieur/chateau-exterieur-02.jpg" },
   { slug: "hotel-charme-vs-chambres-hotes", dir: PUBLIC, photo: "images/bibliotheque/chambres/chambre-giboulee-01.jpg" },
 ];
 

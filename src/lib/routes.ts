@@ -55,6 +55,7 @@ export const ARTICLE_SLUGS: Record<string, { en: string; it: string }> = {
   "seminaire-direction-chateau-privatise": { en: "executive-retreat-chateau-loire", it: "seminario-direzione-castello" },
   "table-hotes-touraine-chateau": { en: "table-dhotes-loire-chateau", it: "cena-italiana-castello-loira" },
   "team-building-touraine-activites": { en: "outdoor-team-building-loire", it: "attivita-team-building-castello" },
+  "visiter-clos-luce-chenonceau": { en: "clos-luce-chenonceau-visit", it: "visitare-clos-luce-chenonceau" },
   "visiter-chateaux-de-la-loire": { en: "visiting-loire-chateaux", it: "visitare-castelli-loira" },
   "vignobles-vouvray-montlouis": { en: "vouvray-montlouis-wine-tour", it: "vigneti-vouvray-montlouis" },
   "week-end-romantique-pres-amboise": { en: "romantic-weekend-loire-chateau", it: "weekend-romantico-castello-loira" },
