@@ -22,6 +22,7 @@ const avant = [
   r("hôtel château amboise", `${U}/sejour`, 3.6, 80),
   r("amboise", `${U}/blog/que-faire-a-amboise`, 10.2, 900),
   r("retroplanning mariage", `${U}/blog/retro`, 7.5, 90),
+  r("castelli della loira", `${U}/it/blog/x`, 1, 2), // 1re sur 2 affichages : pas une base
 ]
 
 test("deux listes : le top 3, puis la 4e à la 20e place, hors nom du château", () => {
@@ -42,6 +43,8 @@ test("place du mois d'avant, ou null si la recherche n'y était pas", () => {
   assert.equal(tete[0].avant, 3.6)
   assert.equal(tete[1].avant, null)
   assert.equal(portee[0].avant, 10.2)
+  // Trop peu d'affichages le mois d'avant : pas de comparaison, « nouvelle ».
+  assert.equal(portee[1].avant, null)
 })
 
 test("rendu : gain de places en ▲, perte en ▼, stable en =, nouvelle sinon", () => {
