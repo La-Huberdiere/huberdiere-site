@@ -23,6 +23,7 @@ const avant = [
   r("amboise", `${U}/blog/que-faire-a-amboise`, 10.2, 900),
   r("retroplanning mariage", `${U}/blog/retro`, 7.5, 90),
   r("castelli della loira", `${U}/it/blog/x`, 1, 2), // 1re sur 2 affichages : pas une base
+  r("mariage château touraine", `${U}/`, 1, 40), // une AUTRE page que ce mois-ci : pas comparable
 ]
 
 test("deux listes : le top 3, puis la 4e à la 20e place, hors nom du château", () => {
@@ -41,6 +42,7 @@ test("une ligne par recherche : sa page principale, les affichages de toutes ses
 test("place du mois d'avant, ou null si la recherche n'y était pas", () => {
   const { tete, portee } = recherchesGsc(mois, avant, MARQUE)
   assert.equal(tete[0].avant, 3.6)
+  // Mois d'avant porté par une autre page : « nouvelle », pas une chute ou un bond.
   assert.equal(tete[1].avant, null)
   assert.equal(portee[0].avant, 10.2)
   // Trop peu d'affichages le mois d'avant : pas de comparaison, « nouvelle ».
