@@ -189,7 +189,7 @@ function renderEvolutionIa(points, { changementMethode, questions }) {
     <thead><tr><th>Mois</th><th>Réponses des IA citant le château</th><th class="num">Part</th><th class="num hors-mobile">Réponses</th>${avecApercu ? '<th class="num hors-mobile">Aperçus Google</th>' : ""}</tr></thead>
     <tbody>${lignes}</tbody>
   </table>
-  ${anciens ? `<p class="note">Barres hachurées, « ancienne mesure » : jusqu'en septembre 2026, 6 questions posées aux versions techniques des IA. Depuis octobre, ${questions} questions posées comme le ferait un client.${changementMethode ? " Ce bloc a changé d'outil ce mois-ci, et le saut d'octobre vient surtout de ce changement : la progression se lit à partir d'octobre." : " La progression se lit sur les barres pleines."}</p>` : ""}`
+  ${anciens ? `<p class="note">Hachuré : ancienne mesure (6 questions jusqu'en septembre 2026, ${questions} depuis octobre). ${changementMethode ? " La mesure a changé d'outil ce mois-ci : le saut vient surtout de ce changement." : " La progression se lit sur les barres pleines."}</p>` : ""}`
 }
 
 /**
@@ -198,7 +198,7 @@ function renderEvolutionIa(points, { changementMethode, questions }) {
  * mois, une ligne par activité, puis ce qui se fait concrètement : les sites que
  * les IA lisent. Le détail des questions reste replié.
  */
-export function renderSectionIa(ia, { history = [], month = "", changementMethode = false } = {}) {
+export function renderSectionIa(ia, { history = [], month = "", changementMethode = false, sansChiffres = false } = {}) {
   const qs = neutres(ia)
   const moteurs = moteursConversation(ia)
   const { cites, reponses } = bilanIa(ia)
@@ -257,11 +257,11 @@ export function renderSectionIa(ia, { history = [], month = "", changementMethod
   }).join("")
 
   return `<h2>Le château dans les réponses des IA</h2>
-  <p class="lead">De plus en plus de clients posent leur question à une IA plutôt qu'à Google. Chaque mois, nous posons les mêmes ${pl(qs.length, "question")} de futurs clients, couvrant toutes vos activités, à ${esc(listeEt(noms))}${avecApercu ? ", et nous les tapons dans Google, qui affiche désormais au-dessus des résultats un résumé rédigé par son IA, l'aperçu IA" : ""}.</p>
-  <div class="kpis" style="grid-template-columns:repeat(${avecApercu ? 2 : 1},1fr)">
+  <p class="lead">Chaque mois, les mêmes ${pl(qs.length, "question")} de futurs clients posées à ${esc(listeEt(noms))}${avecApercu ? ", et tapées dans Google, qui y répond par un aperçu IA" : ""}.</p>
+  ${sansChiffres ? "" : `<div class="kpis" style="grid-template-columns:repeat(${avecApercu ? 2 : 1},1fr)">
     <div class="kpi"><div class="l">Réponses des IA citant le château</div><div class="v">${cites}<span style="font-size:15px;color:var(--gris)"> / ${reponses}</span></div><div class="n">${pl(qs.length, "question")} à ${moteurs.length} IA, ${total}</div></div>
     ${avecApercu ? `<div class="kpi"><div class="l">Aperçus Google citant le château</div><div class="v">${ap.cites}<span style="font-size:15px;color:var(--gris)"> / ${ap.affiches}</span></div><div class="n">${ap.affiches} aperçu${ap.affiches > 1 ? "s" : ""} affiché${ap.affiches > 1 ? "s" : ""} sur ${pl(ap.questions, "question")}</div></div>` : ""}
-  </div>
+  </div>`}
   ${renderEvolutionIa(evolutionIa(history, month), { changementMethode, questions: qs.length })}
   <h3 class="sub-h">Par activité</h3>
   <table>
@@ -271,8 +271,7 @@ export function renderSectionIa(ia, { history = [], month = "", changementMethod
   ${phraseMoteurs || voisins.length ? `<p class="note">${phraseMoteurs}${voisins.length ? ` Les voisins les plus nommés à votre place : ${voisins.map(([n, k]) => `${esc(n)} (${pl(k, "réponse")})`).join(", ")}.` : ""}</p>` : ""}
   ${sites.length ? `<h3 class="sub-h">Où les IA vont chercher leurs réponses</h3>
   <p class="note" style="font-size:14px;color:var(--encre)">Une IA recommande ce qu'elle lit ailleurs. Les sites qu'elles citent le plus en source sur vos questions : ${sites.map((s) => `<strong>${esc(s.domain)}</strong> (${pl(s.reponses, "réponse")})`).join(", ")}. Y figurer, par une fiche, un guide ou un article, est le moyen le plus direct d'entrer dans leurs réponses. ${own ? `Le site du château est lui-même cité en source dans ${pl(own.reponses, "réponse")}.` : "Le site du château n'est cité en source dans aucune réponse ce mois-ci."}</p>` : ""}
-  <details class="note"><summary>Le détail des ${pl(qs.length, "question")}</summary><ul>${detail}</ul></details>
-  <p class="note">Les réponses des IA varient d'un jour à l'autre : lisez ce bloc comme une tendance, pas comme une note figée.</p>`
+  <details class="note"><summary>Le détail des ${pl(qs.length, "question")}</summary><ul>${detail}</ul></details>`
 }
 
 // ── Recherches à portée (Search Console) ──────────────────────────────────
@@ -325,9 +324,8 @@ export function positionsGsc(rows, keywords) {
 
 export function renderAPortee(liste, libelle) {
   if (!liste?.length) return ""
-  return `<h2>Où aller chercher les prochains gains</h2>
-  <h3 class="sub-h">Les recherches à portée de la première page</h3>
-  <p class="lead">Relevées dans votre Search Console : des recherches où le château apparaît déjà, mais entre la 4<sup>e</sup> et la 20<sup>e</sup> place en moyenne sur le mois. Ce sont celles où une page ou un article retravaillé rapporte le plus vite.</p>
+  return `<h3 class="sub-h">Les recherches à portée de la première page</h3>
+  <p class="lead">Le château y sort déjà, entre la 4<sup>e</sup> et la 20<sup>e</sup> place : c'est là qu'une page retravaillée rapporte le plus vite.</p>
   <table>
     <thead><tr><th>Recherche</th><th class="hors-mobile">Page du site</th><th class="num">Place moyenne</th><th class="num">Affichages</th></tr></thead>
     <tbody>${liste.map((x) => {
@@ -335,5 +333,5 @@ export function renderAPortee(liste, libelle) {
       return `<tr><td>${esc(x.requete)}<span class="sur-mobile">${esc(page)}</span></td><td class="hors-mobile" style="color:var(--gris)">${esc(page)}</td><td class="num pos">${fr1(x.position)}</td><td class="num">${fr(x.impressions)}</td></tr>`
     }).join("")}</tbody>
   </table>
-  <p class="note">« Place moyenne » : moyenne du mois sur toutes les fois où Google a affiché le site pour cette recherche, elle bouge plus doucement qu'une position relevée un jour donné. « Affichages » : nombre de fois où le site est apparu dans les résultats.</p>`
+`
 }

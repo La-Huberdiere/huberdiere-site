@@ -25,6 +25,7 @@ import ENCARTS from "../data/rapport-encarts.json"
 import { renderEncartConcurrents, renderLienSatisfaction, renderEncartMission } from "./rapport-encarts.mjs"
 import { renderNewsletters } from "./rapport-newsletter.mjs"
 import { renderBrandChart } from "./rapport-graphique.mjs"
+import { serieHistorique, serieDepuis, renderBarres, renderCarte } from "./rapport-evolution.mjs"
 import { positionsVoisins, renderVoisins, aDesVoisins, pageLaPlusComplete } from "./rapport-voisins.mjs"
 import { fenetresDeJours, pointDeComparaison, moisDecales } from "./rapport-periodes.mjs"
 import { BRAND_KEYWORDS, GSC_BRAND_REGEX } from "./rapport-marque.mjs"
@@ -453,6 +454,32 @@ async function pullBrand(ym) {
   }
 }
 
+// Clics et affichages du site dans Google, mois par mois (13 mois, toutes
+// recherches confondues). Un mois pas encore consolidé porte `complet: false`.
+async function pullGscMois(ym) {
+  try {
+    const token = await gscToken()
+    if (!token) return null
+    const lag = new Date(Date.now() - GSC_LAG_DAYS * 86400000).toISOString().slice(0, 10)
+    const finMois = monthEndYMD(ym)
+    const cutoff = finMois < lag ? finMois : lag
+    const [y, m] = ym.split("-").map(Number)
+    const debut = new Date(Date.UTC(y, m - 13, 1)).toISOString().slice(0, 10)
+    const url = `https://searchconsole.googleapis.com/webmasters/v3/sites/${encodeURIComponent(GSC_SITE)}/searchAnalytics/query`
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ startDate: debut, endDate: cutoff, dimensions: ["date"], rowLimit: 1000, type: "web" }),
+    })
+    if (!r.ok) throw new Error(`GSC ${r.status} : ${(await r.text()).slice(0, 200)}`)
+    const serie = aggregateGscMonths((await r.json()).rows, cutoff)
+    return serie.length ? serie : null
+  } catch (e) {
+    console.error("[rapport] clics Google par mois KO :", e.message)
+    return null
+  }
+}
+
 // Recherches à portée de la première page, dans la Search Console du site : gratuit,
 // et des centaines de recherches au lieu des 18 suivies. Figées dans l'instantané.
 async function pullAPortee(ym) {
@@ -755,12 +782,12 @@ function renderParcours(ld, pages) {
     <thead><tr><th>Demande</th><th class="hors-mobile">Arrivée sur le site</th><th>Page juste avant le formulaire</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>
-  <p class="note">« Arrivée sur le site » est la première page vue en venant d'un moteur de recherche ou d'un lien. Seules la page d'arrivée et celle qui précède le formulaire sont connues : un article lu entre les deux ne se voit pas, ce chiffre est donc un minimum.</p>`
+`
 }
 
 // Bloc "Demandes reçues" — placé haut dans le rapport, c'est le résultat business
 // que le client regarde en premier.
-export function renderLeads(ld, monthLabel, pages = new Map()) {
+export function renderLeads(ld, monthLabel, pages = new Map(), graphique = "") {
   if (!ld) return ""
   if (ld.total === 0 && ld.newsletter === 0) {
     return `<h2>Demandes reçues</h2>
@@ -784,26 +811,20 @@ export function renderLeads(ld, monthLabel, pages = new Map()) {
   const chatgptNote = ia && ia.total > 0
     ? `<div class="summary" style="border-left-color:var(--bordeaux)"><strong>Signal IA :</strong> ${ia.total} demande${pl(ia.total, "", "s")} sur ${ld.total} ${pl(ia.total, "vient", "viennent")} d'une IA ce mois-ci${ia.tracees && ia.declareesSeules
       ? ` : ${ia.tracees} ${pl(ia.tracees, "tracée", "tracées")} jusqu'au clic, ${ia.declareesSeules} ${pl(ia.declareesSeules, "déclarée", "déclarées")} par le prospect seulement`
-      : ia.declareesSeules ? `, toutes déclarées par le prospect` : ""}.${ia.declareesSeules ? " Un lien ouvert depuis l'application ChatGPT arrive le plus souvent sans laisser de trace : seule la colonne « Ce qu'ils déclarent » le voit, d'où un chiffre plus bas dans la colonne des canaux." : ""}</div>`
+      : ia.declareesSeules ? `, toutes déclarées par le prospect` : ""}.</div>`
     : !ia && ld.chatgpt > 0
     ? `<div class="summary" style="border-left-color:var(--bordeaux)"><strong>Signal IA :</strong> ${ld.chatgpt} demande${ld.chatgpt > 1 ? "s" : ""} ${ld.chatgpt > 1 ? "sont arrivées" : "est arrivée"} via ChatGPT ce mois-ci. Les visiteurs qui interrogent une IA avant de choisir un lieu commencent à trouver le château : un premier retour du travail de visibilité sur les moteurs de réponse.</div>`
     : ""
   return `<h2>Demandes reçues</h2>
-  <p class="lead">Les demandes de contact envoyées via les formulaires du site en ${esc(monthLabel)}, ventilées par activité et par canal d'origine.${ld.newsletter ? ` S'ajoutent ${ld.newsletter} inscription${ld.newsletter > 1 ? "s" : ""} à la newsletter.` : ""}</p>
-  <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-    <div class="kpi"><div class="l">Demandes de contact</div><div class="v">${ld.total}</div><div class="n">via les formulaires</div></div>
-    <div class="kpi"><div class="l">Source identifiée</div><div class="v">${ld.identifies}<span style="font-size:15px;color:var(--gris)"> / ${ld.total}</span></div><div class="n">canal d'origine connu</div></div>
-    <div class="kpi"><div class="l">Newsletter</div><div class="v">${ld.newsletter}</div><div class="n">nouvelles inscriptions</div></div>
-  </div>
+  <p class="lead">${ld.total} demande${ld.total > 1 ? "s" : ""} par les formulaires du site en ${esc(monthLabel)}${ld.newsletter ? `, plus ${ld.newsletter} inscription${ld.newsletter > 1 ? "s" : ""} à la newsletter` : ""}.</p>
+  ${graphique}
   ${chatgptNote}
   <div class="leadsgrid" style="display:grid;grid-template-columns:${declareRows ? "1fr 1fr 1fr" : "1fr 1fr"};gap:18px;margin-top:14px">
     <div><table><thead><tr><th>Par activité</th><th class="num">Demandes</th></tr></thead><tbody>${cibleRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
     <div><table><thead><tr><th>Par canal d'origine</th><th class="num">Demandes</th></tr></thead><tbody>${canalRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
     ${declareRows ? `<div><table><thead><tr><th>Ce qu'ils déclarent</th><th class="num">Demandes</th></tr></thead><tbody>${declareRows}</tbody></table></div>` : ""}
   </div>
-  <p class="note">Le canal est déduit de la première visite (moteur de recherche nommé, IA, réseaux, lien direct). ${declareRows
-    ? `La troisième colonne vient du champ « Comment nous avez-vous connus &#63; » du formulaire, renseigné par ${ld.declares} personne${ld.declares > 1 ? "s" : ""} ce mois-ci. C'est la seule mesure qui rattrape le bouche à oreille et les réponses d'IA, invisibles pour les outils de suivi.`
-    : `Une part des demandes reste en « source non identifiée » : le champ « Comment nous avez-vous connus &#63; » vient d'être ajouté aux formulaires, ses premiers résultats apparaîtront le mois prochain.`}</p>
+  ${declareRows ? `<p class="note">« Ce qu'ils déclarent » : la réponse à « Comment nous avez-vous connus &#63; », donnée par ${ld.declares} personne${ld.declares > 1 ? "s" : ""}.</p>` : ""}
   ${(ld.recommandations ?? []).length ? `<p class="note"><strong>Recommandations nommées :</strong> ${ld.recommandations.map((r) => `${esc(r.cible)}, ${esc(r.detail.charAt(0).toLowerCase() + r.detail.slice(1))}`).join(" ; ")}.</p>` : ""}
   ${renderParcours(ld, pages)}`
 }
@@ -1012,7 +1033,7 @@ function channelLabel(key) {
 }
 
 // Bloc "Fréquentation du site" : le trafic Umami du mois, en résumé lisible.
-export function renderTraffic(td, monthLabel) {
+export function renderTraffic(td, monthLabel, graphique = "") {
   if (!td) return ""
   const badge = (d) => d == null ? '<span class="flat">réf.</span>' : d > 0 ? `<span class="up">▲ +${fr(d)}</span>` : d < 0 ? `<span class="down">▼ ${fr(d)}</span>` : '<span class="flat">=</span>'
   if (td.pageviews === 0 && td.visitors === 0) {
@@ -1043,19 +1064,19 @@ export function renderTraffic(td, monthLabel) {
   const sub = (d, plain) => td.hasBaseline ? `${badge(d)} vs mois dernier` : plain
   const dash = `<a href="${UMAMI_SHARE_URL}" target="_blank" rel="noopener">Voir le tableau de bord détaillé &rarr;</a>`
   return `<h2>Fréquentation du site</h2>
-  <p class="lead">Le trafic mesuré sur le site en ${esc(monthLabel)}${td.hasBaseline ? ", avec l'évolution depuis le mois précédent" : ""}. Mesure anonyme et sans cookie (Umami). ${dash}</p>
-  <div class="kpis">
-    <div class="kpi"><div class="l">Visiteurs</div><div class="v">${fr(td.visitors)}</div><div class="n">${sub(td.dVisitors, "personnes uniques")}</div></div>
+  <p class="lead">Les visites du site en ${esc(monthLabel)}, mesurées sans cookie. ${dash}</p>
+  <div class="kpis" style="grid-template-columns:repeat(3,1fr)">
     <div class="kpi"><div class="l">Pages vues</div><div class="v">${fr(td.pageviews)}</div><div class="n">${sub(td.dPageviews, "pages ouvertes")}</div></div>
     <div class="kpi"><div class="l">Visites</div><div class="v">${fr(td.visits)}</div><div class="n">${sub(td.dVisits, "sessions")}</div></div>
     <div class="kpi"><div class="l">Durée moyenne</div><div class="v">${fmtDuration(td.avgSec)}</div><div class="n">${td.bounceRate != null ? td.bounceRate + " % en une page" : "par visite"}</div></div>
   </div>
+  ${graphique}
   <div class="leadsgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:14px">
     <div><table><thead><tr><th>Par où les visiteurs entrent</th><th class="num">Visites</th></tr></thead><tbody>${entryRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
     <div><table><thead><tr><th>D'où viennent les visiteurs</th><th class="num">Visites</th></tr></thead><tbody>${refRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
     <div><table><thead><tr><th>Sur quel appareil</th><th class="num">Visiteurs</th></tr></thead><tbody>${deviceRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
   </div>
-  <p class="note">« Visiteurs » compte les personnes uniques, « visites » leurs sessions, « pages vues » le total des pages ouvertes. Le taux « en une page » mesure les visiteurs partis après une seule page. Les canaux regroupent l'origine des visites : moteurs de recherche (Google, Bing, Ecosia, DuckDuckGo, Qwant, Brave…), réseaux sociaux, publicité, accès direct, sites référents. « Par où les visiteurs entrent » compte la première page de chaque visite : c'est la porte d'entrée réelle du site. L'appareil est déduit de la taille de l'écran.${td.robotsRetires ? ` Ces chiffres excluent ${fr(td.robotsRetires)} visiteurs automatiques (robots), reconnus à leur signature technique.` : ""}${td.hasBaseline ? "" : " C'est le premier mois de mesure Umami : la comparaison avec le mois précédent apparaîtra au prochain rapport."}</p>`
+  ${td.robotsRetires ? `<p class="note">${fr(td.robotsRetires)} visiteurs automatiques (robots) sont retirés de ces chiffres.</p>` : ""}`
 }
 
 // Encart "Ce qui a été réalisé ce mois-ci" : le travail concret livré, en langage
@@ -1103,7 +1124,7 @@ export function renderGains(opportunities) {
 }
 
 function renderHtml(data) {
-  const { month, serp, gbp, llm, articles, history, exec, leads, traffic, bing = null, brand, competitors, ia, aPortee, gscPositions } = data
+  const { month, serp, gbp, llm, articles, history, exec, leads, traffic, bing = null, brand, competitors, ia, aPortee, gscPositions, gscMois = null } = data
   const monthLabel = monthLong(month)
   // Recherches réellement relevées ce mois-ci : les autres ne sont ni gagnées ni perdues.
   const serpMesure = serp.filter((s) => s.releve !== false)
@@ -1164,6 +1185,30 @@ function renderHtml(data) {
   const rapportPrecedent = [...history].reverse().find((h) => h.month < month && h.hasReport)
   const changementMethode = !!ia && !!rapportPrecedent && rapportPrecedent.iaSource !== "openseo"
 
+  // Évolutions sur 12 mois glissants (rapport-evolution.mjs) : un mois sans mesure
+  // n'est jamais un zéro, une mesure faite autrement est hachurée.
+  const ptsDemandes = serieHistorique(history, month, (h) => h.leads?.total)
+  const ptsVisiteurs = serieHistorique(history, month, (h) => h.traffic?.visitors)
+  // Un mois partiel du passé (juin 2026, six jours de mesure) se lirait comme une
+  // chute : seul le mois du rapport peut être affiché incomplet, en pointillé.
+  const gscPlein = (k) => (p) => (p.complet || p.ym === month ? p[k] : null)
+  const ptsClics = serieDepuis(gscMois, month, gscPlein("clics"), { provisoire: (p) => !p.complet })
+  const ptsAffichages = serieDepuis(gscMois, month, gscPlein("volume"), { provisoire: (p) => !p.complet })
+  const ptsIa = serieHistorique(history, month, (h) => (h.llmAnswered ? h.llmCited : null), { ancien: (h) => h.iaSource !== "openseo" })
+  // Aperçus Google : seulement depuis qu'ils se lisent sur les questions du suivi IA.
+  const ptsApercus = serieHistorique(history, month, (h) => (h.aio?.source === "openseo" ? h.aio.cited : null))
+  // Notoriété : arrêtée au dernier mois mesuré et complet, comme le bloc dédié.
+  const ptsMarque = brandConfirme ? serieDepuis(brandPts, brandConfirme.ym, (p) => p.volume, { ancien: (p) => !p.mesure }) : []
+  const apercusMois = ia ? bilanApercus(ia) : null
+  const cartes = [
+    renderCarte({ titre: "Demandes reçues", points: ptsDemandes }),
+    renderCarte({ titre: "Visiteurs du site", points: ptsVisiteurs }),
+    renderCarte({ titre: "Clics depuis Google", points: ptsClics }),
+    renderCarte({ titre: "Recherches du nom du château", points: ptsMarque, sous: brandConfirme ? `chiffre de ${brandConfirme.label}` : "" }),
+    renderCarte({ titre: "Réponses des IA citant le château", points: ptsIa, suffixe: ` / ${answeredTotal}` }),
+    renderCarte({ titre: "Aperçus Google citant le château", points: ptsApercus, suffixe: apercusMois ? ` / ${apercusMois.affiches}` : "" }),
+  ].filter(Boolean)
+
   // Archives : rapports précédents déjà générés (hors mois courant).
   const archiveMonths = history.filter((h) => h.hasReport && h.month < month).map((h) => h.month).sort((a, b) => b.localeCompare(a))
   const archivesHtml = archiveMonths.length
@@ -1205,7 +1250,26 @@ function renderHtml(data) {
   .up{color:var(--vert);font-weight:600}.down{color:var(--rouge);font-weight:600}.flat{color:var(--gris)}
   .badge{display:inline-block;background:#eef4ee;color:var(--vert);border:1px solid #cfe3cf;border-radius:3px;padding:1px 7px;margin:1px 3px 1px 0;font-size:12px;font-weight:600}
   .card{background:#fff;border:1px solid #e6e1d6;border-radius:4px;padding:20px 22px;margin-top:14px}
-  .note{font-size:13px;color:var(--gris);margin:10px 2px 0}
+  .note{font-size:14px;color:#4f4a43;margin:10px 2px 0}
+  .kpis.cartes{grid-template-columns:repeat(3,1fr);margin-top:10px}
+  .carte .v .suf{font-size:15px;color:var(--gris)}
+  .carte .n{margin-bottom:8px}
+  .mini-barres{display:block}
+  .barres{margin:16px 0 4px;background:#fff;border:1px solid #e6e1d6;border-radius:4px;padding:14px 16px 10px}
+  .barres figcaption{font-weight:600;font-size:14px;margin-bottom:8px}
+  .bc-grille{display:grid;gap:6px;align-items:end}
+  .bc{text-align:center;min-width:0}
+  .bc-v{font-size:12px;color:var(--gris);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+  .bc-cur .bc-v{color:var(--encre);font-weight:600}
+  .bc-m{font-size:12px;color:var(--gris);margin-top:4px}
+  .bc-cur .bc-m{color:var(--encre);font-weight:600}
+  .bc-leg{font-size:12px;color:var(--gris);margin:6px 0 0}
+  .deux-graph{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .articles-mois{font-size:14px;margin:12px 2px 0}
+  details.lire{margin-top:44px;background:#fff;border:1px solid #e6e1d6;border-radius:4px;padding:14px 18px;font-size:14px}
+  details.lire summary{cursor:pointer;font-weight:600;color:var(--bordeaux)}
+  details.lire ul{margin:10px 0 0;padding-left:18px}
+  details.lire li{margin-bottom:6px}
   a{color:var(--bordeaux)}
   footer{color:var(--gris);font-size:12px;padding:40px 0 60px}
   footer .arch{margin-bottom:14px}
@@ -1271,6 +1335,8 @@ function renderHtml(data) {
     .sur-mobile{display:block;color:var(--gris);font-size:12px;font-weight:400;margin-top:3px;overflow-wrap:anywhere}
     .hors-mobile{display:none}
     .kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+    .deux-graph{grid-template-columns:1fr}
+    .bc-v{font-size:10px}.bc-m{font-size:10px}
     .kpis .kpi:last-child:nth-child(odd){grid-column:1/-1}
     .kpi{padding:14px;overflow-wrap:anywhere}
   }
@@ -1304,6 +1370,8 @@ function renderHtml(data) {
        jamais au milieu d'une : les garder entiers poussait chaque section à la page
        suivante et laissait des demi-pages blanches (12 pages au lieu de 8). */
     .kpi,.kpis,.summary,tr,li,figure{break-inside:avoid;page-break-inside:avoid}
+    .mb-cur,.barres rect[fill="#8B0000"]{fill:#111}
+    details.lire{display:none}
     thead{display:table-header-group}
     .card,.kpi,.summary,table{background:#fff;border:1px solid #888}
     .summary{border-left:3px solid #000}
@@ -1324,96 +1392,38 @@ function renderHtml(data) {
 <header><div class="wrap">
   <div class="sub">Château de la Huberdière · Reporting SEO & visibilité</div>
   <h1>Où en est votre référencement, ${esc(monthLabel)}</h1>
-  <div class="sub">Demandes reçues, fréquentation, notoriété, positions Google, comparaison avec les châteaux voisins, présence dans les réponses IA.</div>
+  <div class="sub">Chaque chiffre comparé au mois d'avant et sur les douze derniers mois.</div>
 </div></header>
 <div class="wrap">
 
-  <div class="summary">${exec}</div>
-
-  <div class="kpis">
-    <div class="kpi"><div class="l">Mots-clés classés</div><div class="v">${kpiClasses.valeur}<span style="font-size:15px;color:var(--gris)"> / ${kpiClasses.base}</span></div><div class="n">${esc(kpiClasses.note)}</div></div>
-    <div class="kpi"><div class="l">Meilleure position</div><div class="v">${bestPos ? "#" + bestPos.position : "–"}</div><div class="n">${bestPos ? esc(bestPos.keyword) : "à conquérir"}</div></div>
-    <div class="kpi"><div class="l">Demandes reçues</div><div class="v">${leads?.total ?? "–"}</div><div class="n">via les formulaires du site</div></div>
-    <div class="kpi"><div class="l">Cité par les IA</div><div class="v">${citedTotal}<span style="font-size:15px;color:var(--gris)"> / ${answeredTotal}</span></div><div class="n">réponses testées</div></div>
-  </div>
+  ${cartes.length ? `<h2>En un coup d'œil</h2>
+  <div class="kpis cartes">${cartes.join("")}</div>` : `<div class="summary">${exec}</div>`}
 
   ${renderTravaux(TRAVAUX[month])}
+  ${articlesMois.length ? `<p class="articles-mois"><strong>Articles du mois :</strong> ${articlesMois.map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>`).join(" · ")}. <a href="/rapport?doc=calendrier">Calendrier des prochains &rarr;</a></p>` : ""}
 
-  ${renderLeads(leads, monthLabel, cartePages(articles))}
+  ${renderLeads(leads, monthLabel, cartePages(articles), renderBarres(ptsDemandes, { titre: "Demandes reçues, mois par mois" }))}
 
-  ${renderTraffic(traffic, monthLabel)}
-  ${renderBing(bing, monthLabel)}
+  ${renderTraffic(traffic, monthLabel, renderBarres(ptsVisiteurs, { titre: "Visiteurs, mois par mois" }))}
 
   ${renderNewsletters(NEWSLETTERS[month])}
 
   ${brandPts.length ? `<h2>Notoriété : on cherche le château par son nom</h2>
-  <p class="lead">${brandMixte
-    ? "Combien de personnes cherchent le nom du château sur Google, mois par mois. Les premiers mois sont l'estimation de Google, les derniers le comptage réel de votre Search Console."
-    : brandGsc
-    ? "Nombre de fois où quelqu'un a cherché le nom du château sur Google et vu votre site dans les résultats, mois par mois. Relevé dans votre Search Console."
-    : "Nombre de recherches Google portant sur « Château de la Huberdière » et ses variantes, mois par mois."} C'est la trace la plus directe de votre notoriété, et voici pourquoi elle compte plus qu'avant.</p>
+  <p class="lead">Combien de fois on tape le nom du château dans Google : la trace la plus directe de votre notoriété, y compris chez ceux qui l'ont découvert par une IA.</p>
   <div class="card">${renderBrandChart(brandPts)}</div>
   ${brandConfirme ? `<div class="kpis" style="grid-template-columns:repeat(2,1fr)">
     <div class="kpi"><div class="l">${brandConfirme.mesure ? "Dernier mois mesuré" : "Dernier mois complet"}</div><div class="v">${fr(brandConfirme.volume)}</div><div class="n">${esc(brandConfirme.label)}, sur le nom du château</div></div>
     <div class="kpi"><div class="l">${esc(comparaison?.titre ?? "Il y a un an")}</div><div class="v">${brandAnPasse ? fr(brandAnPasse.volume) : "–"}</div><div class="n">${brandAnPasse ? `${esc(brandAnPasse.label)}${brandAnPasse.mesure ? "" : ", estimation"}` : "historique encore court"}</div></div>
   </div>` : ""}
-  <p class="note">Depuis que Google répond directement dans son aperçu IA, une partie des internautes ne clique plus le lien : ils lisent la réponse, retiennent le nom du château, et reviennent quelques jours plus tard en le tapant dans Google ou en allant droit sur le site. Ce trajet-là n'apparaît nulle part dans les statistiques de trafic. En revanche il se voit ici : plus le nom est cherché, plus le château a été vu et retenu, quel que soit l'endroit où il a été vu. Une courbe qui monte pendant que le trafic depuis les résultats de recherche stagne n'est pas une contradiction, c'est la signature de ce nouveau fonctionnement.</p>
-  <p class="note">${brandMixte
-    ? `Les barres hachurées sont l'estimation de l'outil publicitaire de Google, seule source qui remonte aussi loin, arrondie par paliers fixes. Les barres pleines sont le comptage réel de votre Search Console, disponible depuis ${esc(monthLong(brand.charniere))}. Les deux mesurent la même chose, la première l'estime et la seconde la compte : le changement d'outil se voit au motif des barres, il n'est jamais fondu dans la courbe. Une barre en pointillé est un mois encore inachevé, que nous n'annonçons pas.`
-    : brandGsc
-    ? "Ces chiffres sont comptés par Google dans votre Search Console, pas estimés. Google consolide ses données avec deux à trois jours de retard : la dernière barre du graphique est donc tracée en pointillé tant que son mois n'est pas terminé, et les chiffres ci-dessus s'arrêtent au dernier mois complet."
-    : "Ces volumes sont des estimations de l'outil publicitaire de Google, arrondies par paliers fixes (320, 390, 480, 590, 720, 880, 1 000…) et publiées avec un mois de décalage. La dernière barre est tracée en pointillé parce qu'un mois tout juste publié saute parfois plusieurs paliers d'un coup, sans que rien ne l'ait justifié : nous ne l'annonçons qu'une fois le mois suivant arrivé."} C'est la pente sur plusieurs mois qui raconte l'essentiel, jamais le dernier point pris seul.</p>
-  <p class="note">Les barres pleines comptent toutes les recherches contenant « Huberdière », avec ou sans accent, pour lesquelles votre site s'est affiché : « château de la Huberdière », « … photos », « la Huberdière Nazelles », « la Huberdière » tapée seule. Les barres hachurées ne portent que sur les formulations qui nomment le château : « la Huberdière » seule y désignerait surtout d'autres lieux du même nom, une ferme-auberge et un gîte dans la Manche.</p>` : ""}
+  <p class="note">${brandMixte ? `Hachuré : estimation de Google, avant ${esc(monthLong(brand.charniere))}. Plein : comptage de votre Search Console. ` : ""}Pointillé : mois en cours, pas encore annoncé.</p>` : ""}
 
-  <h2>Où vous sortez dans Google</h2>
-  <p class="lead">Les recherches suivies sur lesquelles le château apparaît, et son mouvement depuis le rapport précédent. Position 1 = tout en haut : plus le chiffre est petit, mieux c'est.</p>
-  ${serpClasses.length || absents.perdues.length ? `<table>
-    <thead><tr><th>Recherche</th><th class="num">Position</th><th class="num">Évolution</th><th class="hors-mobile">En tête de Google</th></tr></thead>
-    <tbody>${serpClasses.map((s) => {
-      const mv = movement(s.position, prevPos[s.keyword], hasPrev)
-      const posCell = s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${s.position}</a>` : String(s.position)
-      const tete = s.position === 1 ? '<span class="badge">vous</span>' : esc(s.leader || "")
-      const teteMobile = s.position === 1 ? "vous êtes en tête" : s.leader ? `en tête : ${esc(s.leader)}` : ""
-      return `<tr><td>${esc(s.keyword)}${teteMobile ? `<span class="sur-mobile">${teteMobile}</span>` : ""}</td><td class="num pos">${posCell}</td><td class="num ${mv.cls}">${mv.txt}</td><td class="hors-mobile" style="color:var(--gris)">${tete}</td></tr>`
-    }).join("")}${absents.perdues.map((p) => {
-      // Classée le mois dernier, absente des 100 premiers résultats ce mois-ci : dans
-      // le tableau, pas noyée parmi les « pas encore classées ».
-      const avant = `${p.avant}<sup>${p.avant === 1 ? "er" : "e"}</sup> le mois dernier`
-      // Encore vue en première ou deuxième page par la Search Console : pas une sortie.
-      // Sa place moyenne du mois va dans la colonne Position, marquée « ≈ » : un
-      // chiffre d'une autre mesure, donc pas d'évolution calculée contre le relevé.
-      if (p.gsc) {
-        const tete = p.leader ? `en tête : ${esc(p.leader)}` : ""
-        return `<tr><td>${esc(p.keyword)}${tete ? `<span class="sur-mobile">${tete}</span>` : ""}</td><td class="num pos">≈&nbsp;${fr1(p.gsc.position)}</td><td class="num" style="color:var(--gris)">–</td><td class="hors-mobile" style="color:var(--gris)">${esc(p.leader || "")}</td></tr>`
-      }
-      return `<tr><td>${esc(p.keyword)}<span class="sur-mobile">${avant}</span></td><td class="num pos" style="color:var(--gris)">–</td><td class="num down">sortie</td><td class="hors-mobile" style="color:var(--gris)">${avant}</td></tr>`
-    }).join("")}</tbody>
-  </table>` : `<div class="card">Aucune des recherches suivies ne place encore le château dans les 100 premiers résultats.</div>`}
-  ${absents.perdues.length && !serp.some((s) => s.organiques != null) ? `<p class="note">« Sortie » : absente du relevé de ce mois alors que classée le mois dernier. L'outil de mesure a rendu ce mois-là des pages de résultats souvent incomplètes : une sortie n'y prouve pas une perte.</p>` : ""}
-  ${absents.jamais.length ? `<p class="note"><strong>Pas encore classées (${absents.jamais.length})</strong> : ${absents.jamais.map((s) => esc(s.keyword)).join(", ")}.</p>` : ""}
-  ${serpNonReleves ? `<p class="note"><strong>Non relevées ce mois-ci (${serpNonReleves})</strong>, faute de réponse de l'outil de mesure : ${serp.filter((s) => s.releve === false).map((s) => esc(s.keyword)).join(", ")}. Elles ne comptent ni comme gagnées ni comme perdues.</p>` : ""}
-  ${absents.perdues.some((p) => p.gsc) ? `<p class="note">« ≈ » : le château n'est pas dans la page relevée ce mois-ci, et le chiffre est sa place moyenne du mois d'après votre Search Console. Le relevé photographie une seule page de Google, un seul jour, vue depuis la France entière. La Search Console compte toutes les vraies recherches du mois, souvent faites près du château, et inclut les encarts Google Maps et hôtels où le site s'affiche, que le relevé ne détaille pas. Les deux mesures ne se comparent pas : pas d'évolution sur ces lignes.</p>` : ""}
-  <p class="note">« Évolution » compare au rapport du mois dernier : « entrée » quand le château n'y était pas classé.</p>
-
-  ${aDesVoisins(serp)
-    // Voisins lus dans l'instantané quand il les porte : un rejeu ne doit pas
-    // afficher « absent » pour un voisin ajouté à COMPETITORS après coup.
-    ? renderVoisins(serp, competitors?.rows?.some((r) => !r.isBrand) ? competitors.rows.filter((r) => !r.isBrand).map((r) => ({ domain: r.domain, label: r.label })) : COMPETITORS, "Château de la Huberdière")
-    // Instantané d'avant le 28/09 (août) : l'ancien tableau d'estimations DataForSEO
-    // contredisait les positions relevées juste au-dessus. Retiré au rejeu (01/10),
-    // plutôt que de montrer encore des chiffres faux.
-    : ""}
-  ${renderEncartConcurrents(ENCARTS[month]?.concurrents)}
-
+  ${ptsClics.length ? `<h2>Votre site dans Google</h2>
+  <p class="lead">Comptés par votre Search Console, toutes recherches confondues.</p>
+  <div class="deux-graph">${renderBarres(ptsClics, { titre: "Clics vers le site" })}${renderBarres(ptsAffichages, { titre: "Affichages dans les résultats" })}</div>
+  ${ptsClics.at(-1)?.provisoire ? '<p class="note">Pointillé : mois pas encore consolidé par Google (3 jours de délai).</p>' : ""}` : `<h2>Votre site dans Google</h2>`}
   ${aPortee ? renderAPortee(aPortee, (p) => libellePage(p, cartePages(articles))) : renderGains(opportunities)}
-
-  <h2>Articles publiés ce mois-ci</h2>
-  <p class="lead">Le contenu mis en ligne pour le château en ${esc(monthLabel)}, avec les mots-clés visés. Cliquez le titre pour lire l'article.</p>
-  ${articlesMois.length ? `<table>
-    <thead><tr><th>Article</th><th class="hors-mobile">Publié le</th><th class="hors-mobile">Thème</th><th>Mots-clés visés</th></tr></thead>
-    <tbody>${articlesMois.map((a) => `<tr><td><a href="${esc(a.url)}" target="_blank" rel="noopener"><strong>${esc(a.title)}</strong></a><span class="sur-mobile">publié le ${esc(dateCourte(a.publishedAt))}, ${esc(themeArticle(a.category))}</span></td><td class="hors-mobile" style="white-space:nowrap">${esc(dateCourte(a.publishedAt))}</td><td class="hors-mobile">${esc(themeArticle(a.category))}</td><td>${a.keywords.map((k) => `<span class="tag">${esc(k)}</span>`).join("")}</td></tr>`).join("")}</tbody>
-  </table>` : `<div class="card"><p style="margin:0;color:var(--gris)">Aucun article publié sur cette période.</p></div>`}
-  <p class="note">Votre blog compte désormais ${articles.length} article${articles.length > 1 ? "s" : ""} en ligne. Les prochains sont planifiés dans votre <a href="/rapport?doc=calendrier">calendrier éditorial SEO &rarr;</a> : quatre articles par mois, chacun visant une recherche précise de vos futurs clients.</p>
+  ${renderBing(bing, monthLabel)}
+  ${renderEncartConcurrents(ENCARTS[month]?.concurrents)}
 
   ${ia ? "" : `<h2>Aperçus IA de Google</h2>
   <p class="lead">Depuis le 22 juillet 2026, Google affiche en France un résumé rédigé par son IA au-dessus des résultats classiques. Il répond directement à la question de l'internaute et cite quelques sites en source. Être cité dans cet encart, c'est occuper la place la plus visible de la page.</p>
@@ -1431,7 +1441,7 @@ function renderHtml(data) {
   </table>` : `<div class="card">Aucun aperçu IA relevé ce mois-ci sur les ${serpMesure.length} recherches mesurées. Google en affiche peu sur les recherches locales et commerciales, qui sont justement les vôtres ; il les réserve surtout aux questions générales, celles que visent les articles du blog.${serpNonReleves ? ` ${serpNonReleves} recherche${serpNonReleves > 1 ? "s n'ont" : " n'a"} pas pu être relevée${serpNonReleves > 1 ? "s" : ""} ce mois-ci, voir plus haut.` : ""}</div>`}
   <p class="note">Sur les recherches où un aperçu s'affiche, le nombre de clics vers les sites baisse nettement, y compris pour la première position. La parade n'est pas de monter d'un rang, c'est d'être la source que l'IA cite. C'est ce qui guide la façon dont vos articles sont désormais écrits : une question par titre, une réponse nette dessous, des chiffres et des détails que personne d'autre ne peut donner sur le château.</p>`}
 
-  ${ia ? renderSectionIa(ia, { history, month, changementMethode }) : `<h2>Visibilité dans les réponses IA</h2>
+  ${ia ? renderSectionIa(ia, { history, month, changementMethode, sansChiffres: cartes.length > 0 }) : `<h2>Visibilité dans les réponses IA</h2>
   <p class="lead">De plus en plus de clients posent leur question à ChatGPT, Gemini, Perplexity ou Claude. On teste 6 questions réelles, une par activité, sur les 4 moteurs, et on regarde si le château est cité.</p>
   <table>
     <thead><tr><th>Activité</th><th class="hors-mobile">Question posée</th><th class="num">Cité par</th></tr></thead>
@@ -1456,6 +1466,17 @@ function renderHtml(data) {
   ${renderEncartMission(ENCARTS[month]?.mission)}
 
   ${renderPropositions(PROPOSITIONS[month])}
+
+  <details class="lire"><summary>Comment lire ce rapport</summary>
+    <ul>
+      <li>Les évolutions couvrent les douze derniers mois. Un mois sans barre n'avait pas encore de mesure : la mission a commencé en juillet 2026.</li>
+      <li>Les demandes viennent de vos formulaires (Brevo). Leur canal d'origine est déduit de la première visite ; « Ce qu'ils déclarent » rattrape le bouche à oreille et les IA, que les outils de suivi ne voient pas.</li>
+      <li>La fréquentation est mesurée sans cookie (Umami). « Visiteurs » compte des personnes, « visites » leurs passages ; les robots reconnus sont retirés.</li>
+      <li>Clics, affichages, places moyennes et recherches du nom viennent de votre Search Console : ce sont de vraies recherches, comptées par Google, pas des estimations.</li>
+      <li>Les réponses des IA changent d'un jour à l'autre : c'est une tendance, à lire sur plusieurs mois.</li>
+      <li>Depuis que Google répond dans son aperçu IA, beaucoup lisent la réponse sans cliquer, retiennent le nom et le cherchent plus tard. Ce trajet ne se voit pas dans le trafic, il se voit dans les recherches du nom du château.</li>
+    </ul>
+  </details>
 
   <footer>
     ${archivesHtml}
@@ -1518,9 +1539,9 @@ export async function generateReport(prevHistory = [], month = null, openseo = n
   // affichait depuis septembre (décision du 26/10/2026, ne pas brûler de crédits).
   const serpOpenseo = Array.isArray(openseo?.serp?.keywords) && openseo.serp.keywords.length > 0
   const ia = iaDepuisOpenseo(openseo?.ia)
-  const [serp, gbp, llm, leads, traffic, brand, competitors, aPortee, gscPositions, bing] = await Promise.all([
+  const [serp, gbp, llm, leads, traffic, brand, competitors, aPortee, gscPositions, bing, gscMois] = await Promise.all([
     serpOpenseo ? serpDepuisOpenseo(openseo, KEYWORDS, COMPETITORS, DOMAIN) : pullSerp(),
-    pullGbp(), ia ? [] : pullLlm(), pullLeads(ym), pullUmami(ym), pullBrand(ym), Promise.resolve(pullCompetitors()), pullAPortee(ym), pullGscPositions(ym), pullBing(ym),
+    pullGbp(), ia ? [] : pullLlm(), pullLeads(ym), pullUmami(ym), pullBrand(ym), Promise.resolve(pullCompetitors()), pullAPortee(ym), pullGscPositions(ym), pullBing(ym), pullGscMois(ym),
   ])
   const mesures = { serp: serpOpenseo ? "openseo" : "dataforseo", ia: ia ? "openseo" : "dataforseo" }
   // Borne de publication : aujourd'hui pour le mois courant, fin de mois pour un
@@ -1568,7 +1589,7 @@ export async function generateReport(prevHistory = [], month = null, openseo = n
   // Tout ce dont le rendu a besoin, figé tel quel. `exec` en est exclu : c'est du
   // texte dérivé, on le recalcule au rendu pour qu'un changement de formulation
   // profite aussi aux mois passés.
-  const snapshot = { month: ym, serp, gbp, llm, ia, aPortee, gscPositions, mesures, articles, history, leads, traffic, bing, brand, competitors }
+  const snapshot = { month: ym, serp, gbp, llm, ia, aPortee, gscPositions, gscMois, mesures, articles, history, leads, traffic, bing, brand, competitors }
   const exec = buildExec({ month: ym, serp, articlesNew, citedTotal, answeredTotal, gbp, leads, ia })
   const html = renderHtml({ ...snapshot, exec })
   const apercus = ia ? bilanApercus(ia) : null
@@ -1626,8 +1647,8 @@ export async function completerInstantane(snap, { serp: relever = false } = {}) 
   // part désormais le 1er avec des relevés du 1er, un relevé plus tardif daterait
   // le mois d'un autre. Utilisé le 01/10/2026 pour septembre, dont les pages de
   // résultats du 30/09 étaient tronquées. Coût : 0,3 à 0,6 $ de DataForSEO.
-  const [leads, traffic, brand, serpBrut, gscPositions, bing] = await Promise.all([pullLeads(ym), pullUmami(ym), pullBrand(ym), relever ? pullSerp() : null, pullGscPositions(ym), pullBing(ym)])
-  const out = { ...snap, leads: leads ?? snap.leads, traffic: traffic ?? snap.traffic, bing: bing ?? snap.bing ?? null, brand: brand ?? snap.brand, gscPositions: gscPositions ?? snap.gscPositions, complete: now.toISOString() }
+  const [leads, traffic, brand, serpBrut, gscPositions, bing, gscMois] = await Promise.all([pullLeads(ym), pullUmami(ym), pullBrand(ym), relever ? pullSerp() : null, pullGscPositions(ym), pullBing(ym), pullGscMois(ym)])
+  const out = { ...snap, leads: leads ?? snap.leads, traffic: traffic ?? snap.traffic, bing: bing ?? snap.bing ?? null, brand: brand ?? snap.brand, gscPositions: gscPositions ?? snap.gscPositions, gscMois: gscMois ?? snap.gscMois ?? null, complete: now.toISOString() }
   const serp = serpBrut
   // Deux relevés du même jour se complètent : une recherche ratée par le second
   // garde le résultat du premier, s'il avait été lu sur une page complète
@@ -1666,7 +1687,7 @@ export async function completerInstantane(snap, { serp: relever = false } = {}) 
  */
 export function renderFromSnapshot(instantane) {
   const snap = garderRecherchesSuivies(instantane, KEYWORDS.map((k) => k.keyword))
-  const { month, serp, gbp, llm = [], ia = null, aPortee = null, gscPositions = null, articles, history, leads, traffic, bing = null, brand, competitors } = snap
+  const { month, serp, gbp, llm = [], ia = null, aPortee = null, gscPositions = null, gscMois = null, articles, history, leads, traffic, bing = null, brand, competitors } = snap
   if (!month || !Array.isArray(serp) || !(Array.isArray(snap.llm) || ia)) {
     throw new Error("Instantané incomplet : month, serp et llm (ou ia) sont requis.")
   }
@@ -1676,5 +1697,5 @@ export function renderFromSnapshot(instantane) {
   }
   const articlesNew = (articles ?? []).filter((a) => (a.publishedAt || "").slice(0, 7) === month).length
   const exec = buildExec({ month, serp, articlesNew, citedTotal, answeredTotal, gbp, leads, ia })
-  return renderHtml({ month, serp, gbp, llm, ia, aPortee, gscPositions, articles: articles ?? [], history: history ?? [], exec, leads, traffic, bing, brand, competitors })
+  return renderHtml({ month, serp, gbp, llm, ia, aPortee, gscPositions, gscMois, articles: articles ?? [], history: history ?? [], exec, leads, traffic, bing, brand, competitors })
 }

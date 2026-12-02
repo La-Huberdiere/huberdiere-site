@@ -57,8 +57,9 @@ export function renderBing(b, monthLabel) {
     return d > 0 ? ` <span class="up">▲ +${fr(d)}</span>` : d < 0 ? ` <span class="down">▼ ${fr(d)}</span>` : ` <span class="flat">=</span>`
   }
   const p = b.precedent || {}
-  const lignes = (b.requetes || []).map((r) => `<tr><td>${esc(r.requete)}<span class="sur-mobile">${fr(r.clics)} clic${r.clics > 1 ? "s" : ""}</span></td><td class="num">${fr(r.impressions)}</td><td class="num hors-mobile">${fr(r.clics)}</td><td class="num">${r.position ? r.position + "e" : "–"}</td></tr>`).join("")
+  // Pas de colonne des clics : à cette échelle elle n'aligne que des zéros.
+  const lignes = (b.requetes || []).map((r) => `<tr><td>${esc(r.requete)}</td><td class="num">${fr(r.impressions)}</td><td class="num">${r.position ? r.position + "e" : "–"}</td></tr>`).join("")
   return `<h3 class="sub-h">Sur Bing</h3>
   <p class="lead">Bing alimente aussi Yahoo, DuckDuckGo et une partie d'Ecosia. En ${esc(monthLabel)}, le site y a été affiché <strong>${fr(b.impressions)}</strong> fois${delta(b.impressions, p.impressions)} et cliqué <strong>${fr(b.clics)}</strong> fois${delta(b.clics, p.clics)}${p.impressions ? " par rapport au mois précédent" : ""}.</p>
-  ${lignes ? `<table><thead><tr><th>Recherche sur Bing</th><th class="num">Affichages</th><th class="num hors-mobile">Clics</th><th class="num">Position</th></tr></thead><tbody>${lignes}</tbody></table>` : ""}`
+  ${lignes ? `<table><thead><tr><th>Recherche sur Bing</th><th class="num">Affichages</th><th class="num">Position</th></tr></thead><tbody>${lignes}</tbody></table>` : ""}`
 }
