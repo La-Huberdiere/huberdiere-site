@@ -95,8 +95,8 @@
       "texte": "Le 29 novembre au matin, des robots ont envoyé 15 fausses demandes par la page contact, toutes avec un lien vers un site de paris en ligne et un faux numéro américain. Elles sont supprimées du CRM et ne comptent pas dans ce rapport. Le formulaire écarte désormais ce type d'envoi sans rien changer pour vos visiteurs : aucune case à cocher, aucune étape en plus."
     },
     {
-      "titre": "Fréquentation : une vague de robots",
-      "texte": "Du 11 au 25 novembre, environ 4 000 visites de robots, venues surtout de Singapour, ont ouvert la seule page d'accueil quelques secondes. Elles gonflent les chiffres de fréquentation plus bas : hors robots, le site a reçu environ 1 150 visiteurs, autant qu'en octobre (1 248). Aucune demande n'en vient."
+      "titre": "Fréquentation : robots retirés",
+      "texte": "À partir du 11 novembre, environ 4 100 visiteurs automatiques (des robots, venus surtout de Singapour) ont ouvert la seule page d'accueil, quelques secondes chacun. Ils sont retirés des chiffres de fréquentation de ce rapport : le site a reçu 1 106 visiteurs réels, un peu moins qu'en octobre. Aucune demande n'en vient."
     },
     {
       "titre": "Fiche Google",

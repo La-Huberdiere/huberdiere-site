@@ -32,6 +32,7 @@ import { repartirAbsents, absenceProuvee, sansPanneau, domainesCites, kpiBaseFix
 import { buildLeadsData, libellePage } from "./rapport-demandes.mjs"
 import { visitesParMoteur } from "./rapport-moteurs.mjs"
 import { bilanBing, renderBing } from "./rapport-bing.mjs"
+import { bilanRobots, retirerRobots } from "./rapport-robots.mjs"
 import { serpDepuisOpenseo, iaDepuisOpenseo, bilanIa, bilanApercus, aPorteeDepuisGsc, positionsGsc, renderSectionIa, renderAPortee } from "./rapport-openseo.mjs"
 import { localizePath } from "./routes.ts"
 export { buildLeadsData }
@@ -869,6 +870,21 @@ function monthRangeMs(ym) {
   return { start: Date.UTC(y, m - 1, 1), end: Date.UTC(y, m, 1) - 1 }
 }
 
+// Sessions du mois, page par page (1 000 par appel, en parallèle après la
+// première), réduites au bilan des robots. null si la liste ne se lit pas.
+async function umamiRobots(id, r, headers) {
+  try {
+    const url = (p) => `/api/websites/${id}/sessions?startAt=${r.start}&endAt=${r.end}&page=${p}&pageSize=1000`
+    const first = await umamiGet(url(1), headers)
+    const total = Math.ceil((first?.count ?? 0) / 1000)
+    const suite = await Promise.all(Array.from({ length: Math.max(0, total - 1) }, (_, i) => umamiGet(url(i + 2), headers)))
+    return bilanRobots([first, ...suite].flatMap((j) => (Array.isArray(j?.data) ? j.data : [])))
+  } catch (e) {
+    console.warn("[rapport] Umami : sessions illisibles, robots non retirés :", e.message)
+    return null
+  }
+}
+
 // Tire les stats du mois + du mois précédent (deltas maison), plus le top des
 // pages et des sources. Renvoie null sans website id ou sans identifiants.
 async function pullUmami(ym) {
@@ -898,9 +914,15 @@ async function pullUmami(ym) {
     ])
     // Umami v2 renvoie {value, prev} par métrique ; on ne garde que value.
     const val = (o, k) => (o && o[k] && typeof o[k] === "object" ? o[k].value : o?.[k]) ?? 0
-    const pv = val(stats, "pageviews"), vs = val(stats, "visitors"), sess = val(stats, "visits")
-    const bounces = val(stats, "bounces"), totaltime = val(stats, "totaltime")
-    const pvPrev = val(statsPrev, "pageviews"), vsPrev = val(statsPrev, "visitors"), sessPrev = val(statsPrev, "visits")
+    // Robots retirés des deux mois (rapport-robots.mjs) : sans quoi le mois suivant
+    // se comparerait à un mois gonflé. Liste des sessions illisible : chiffres bruts.
+    const [robots, robotsPrev] = await Promise.all([umamiRobots(id, cur, headers), umamiRobots(id, prev, headers)])
+    const brut = (o) => ({ visitors: val(o, "visitors"), pageviews: val(o, "pageviews"), visits: val(o, "visits"), bounces: val(o, "bounces"), totaltime: val(o, "totaltime") })
+    const net = retirerRobots({ ...brut(stats), topPages: pages.filter((r) => r.x).map((r) => ({ path: r.x, views: r.y })), channels: channels.filter((r) => r.x).map((r) => ({ key: r.x, visits: r.y })), entryPages: entries.filter((r) => r.x).map((r) => ({ path: r.x, visits: r.y })), devices: devices.filter((r) => r.x) }, robots)
+    const netPrev = retirerRobots(brut(statsPrev), robotsPrev)
+    const pv = net.pageviews, vs = net.visitors, sess = net.visits
+    const bounces = net.bounces, totaltime = net.totaltime
+    const pvPrev = netPrev.pageviews, vsPrev = netPrev.visitors, sessPrev = netPrev.visits
     // Le mois précédent ne sert de base que s'il a assez de données (Umami déjà en
     // place). Sinon on n'affiche aucune comparaison M-1 (premier mois de mesure).
     const hasBaseline = pvPrev >= UMAMI_MIN_BASELINE
@@ -910,15 +932,16 @@ async function pullUmami(ym) {
       dPageviews: hasBaseline ? pv - pvPrev : null,
       dVisitors: hasBaseline ? vs - vsPrev : null,
       dVisits: hasBaseline ? sess - sessPrev : null,
-      bounceRate: sess ? Math.round((bounces / sess) * 100) : null,
+      bounceRate: sess && bounces != null ? Math.round((bounces / sess) * 100) : null,
       avgSec: sess ? Math.round(totaltime / sess) : null,
-      topPages: pages.filter((r) => r.x).slice(0, 8).map((r) => ({ path: r.x, views: r.y })),
-      channels: channels.filter((r) => r.x).slice(0, 6).map((r) => ({ key: r.x, visits: r.y })),
-      entryPages: entries.filter((r) => r.x).slice(0, 8).map((r) => ({ path: r.x, visits: r.y })),
+      robotsRetires: net.robotsRetires ?? 0,
+      topPages: net.topPages.slice(0, 8),
+      channels: net.channels.slice(0, 6),
+      entryPages: net.entryPages.slice(0, 8),
       // Umami classe par largeur d'écran : la frontière laptop / desktop est un
       // artefact de mesure, pas un usage. On regroupe les deux sous « ordinateur »,
       // le détail reste dans le tableau de bord lié plus haut.
-      devices: groupDevices(devices),
+      devices: groupDevices(net.devices),
       moteurs: visitesParMoteur(referrers),
     }
   } catch (e) {
@@ -1032,7 +1055,7 @@ export function renderTraffic(td, monthLabel) {
     <div><table><thead><tr><th>D'où viennent les visiteurs</th><th class="num">Visites</th></tr></thead><tbody>${refRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
     <div><table><thead><tr><th>Sur quel appareil</th><th class="num">Visiteurs</th></tr></thead><tbody>${deviceRows || `<tr><td colspan="2" style="color:var(--gris)">—</td></tr>`}</tbody></table></div>
   </div>
-  <p class="note">« Visiteurs » compte les personnes uniques, « visites » leurs sessions, « pages vues » le total des pages ouvertes. Le taux « en une page » mesure les visiteurs partis après une seule page. Les canaux regroupent l'origine des visites : moteurs de recherche (Google, Bing, Ecosia, DuckDuckGo, Qwant, Brave…), réseaux sociaux, publicité, accès direct, sites référents. « Par où les visiteurs entrent » compte la première page de chaque visite : c'est la porte d'entrée réelle du site. L'appareil est déduit de la taille de l'écran.${td.hasBaseline ? "" : " C'est le premier mois de mesure Umami : la comparaison avec le mois précédent apparaîtra au prochain rapport."}</p>`
+  <p class="note">« Visiteurs » compte les personnes uniques, « visites » leurs sessions, « pages vues » le total des pages ouvertes. Le taux « en une page » mesure les visiteurs partis après une seule page. Les canaux regroupent l'origine des visites : moteurs de recherche (Google, Bing, Ecosia, DuckDuckGo, Qwant, Brave…), réseaux sociaux, publicité, accès direct, sites référents. « Par où les visiteurs entrent » compte la première page de chaque visite : c'est la porte d'entrée réelle du site. L'appareil est déduit de la taille de l'écran.${td.robotsRetires ? ` Ces chiffres excluent ${fr(td.robotsRetires)} visiteurs automatiques (robots), reconnus à leur signature technique.` : ""}${td.hasBaseline ? "" : " C'est le premier mois de mesure Umami : la comparaison avec le mois précédent apparaîtra au prochain rapport."}</p>`
 }
 
 // Encart "Ce qui a été réalisé ce mois-ci" : le travail concret livré, en langage
