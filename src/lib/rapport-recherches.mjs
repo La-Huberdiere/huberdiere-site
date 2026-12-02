@@ -47,10 +47,12 @@ export function recherchesGsc(rows, rowsAvant, regexMarque, { max = MAX_LIGNES }
     .filter((e) => e.impressions >= MIN_AFFICHAGES && e.top.position <= 20)
     .sort((a, b) => b.impressions - a.impressions)
     .map((e) => {
-      // Comparable seulement si la MÊME page portait la recherche le mois d'avant, sur
-      // assez d'affichages : sinon un nouvel article passerait pour une chute.
+      // Comparable seulement si la MÊME page portait la recherche le mois d'avant,
+      // devant un public du même ordre (au moins le quart des affichages du mois) :
+      // sinon un nouvel article, ou une page soudain montrée à vingt fois plus de
+      // monde, passerait pour une chute de dix places.
       const p = avant.get(e.requete)
-      const a = p && p.impressions >= MIN_AFFICHAGES && p.top.url === e.top.url ? p : null
+      const a = p && p.top.url === e.top.url && p.impressions >= Math.max(MIN_AFFICHAGES, e.impressions / 4) ? p : null
       return { requete: e.requete, page: chemin(e.top.url), position: arrondi(e.top.position), impressions: e.impressions, clics: e.clics, avant: a ? arrondi(a.top.position) : null }
     })
   return {

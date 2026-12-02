@@ -22,7 +22,9 @@ const avant = [
   r("hôtel château amboise", `${U}/sejour`, 3.6, 80),
   r("amboise", `${U}/blog/que-faire-a-amboise`, 10.2, 900),
   r("retroplanning mariage", `${U}/blog/retro`, 7.5, 90),
-  r("castelli della loira", `${U}/it/blog/x`, 1, 2), // 1re sur 2 affichages : pas une base
+  // 1re sur 20 affichages, même page, contre 443 ce mois-ci : un public 20 fois plus
+  // large, la place moyenne ne se compare pas.
+  r("castelli della loira", `${U}/it/blog/x`, 1, 20),
   r("mariage château touraine", `${U}/`, 1, 40), // une AUTRE page que ce mois-ci : pas comparable
 ]
 
