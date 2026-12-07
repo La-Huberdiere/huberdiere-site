@@ -42,6 +42,7 @@ interface Props {
   // un article de blog connaît sa catégorie, /en/blog/chateau-wedding-cost doit
   // mener au devis mariage et non au moteur de réservation de chambres.
   cta?: { kind: "form" | "book"; href?: string };
+  bookingBar?: boolean; // la page porte la barre Octorate (BookingBar) : préchargements dans le head
 }
 const {
   title,
@@ -54,6 +55,7 @@ const {
   ogType = "website",
   schemas = [],
   cta,
+  bookingBar = false,
 } = Astro.props;
 
 const s = settingsData[lang];
@@ -271,10 +273,23 @@ const UMAMI_ID = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID;
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#8B0000" />
-    {/* Le widget de réservation Octorate se charge depuis resx.octorate.com :
-        on ouvre la connexion tôt pour accélérer l'affichage de la barre de recherche. */}
-    <link rel="preconnect" href="https://resx.octorate.com" crossorigin />
-    <link rel="dns-prefetch" href="https://resx.octorate.com" />
+    {/* Barre de recherche Octorate (accueils seulement). Chaîne du widget : form.js,
+        puis jquery.js (resx), puis le formulaire form.xhtml (book), en série. On lance
+        jquery.js et form.xhtml dès le head pour qu'ils arrivent en parallèle ; BookingBar
+        démarre ensuite le widget au DOMContentLoaded au lieu de l'événement load.
+        Scripts en mode no-cors : preconnect SANS crossorigin (une connexion crossorigin
+        n'est pas réutilisée pour un <script> ordinaire) ; form.xhtml part par fetch(),
+        en CORS anonyme : preconnect et preload AVEC crossorigin. */}
+    {bookingBar && (
+      <>
+        <link rel="preconnect" href="https://resx.octorate.com" />
+        <link rel="preconnect" href="https://book.octorate.com" crossorigin />
+        <link rel="preconnect" href="https://api.octorate.com" />
+        <link rel="preload" as="script" href="https://resx.octorate.com/octobook/resources/widget/js/form.js" />
+        <link rel="preload" as="script" href="https://resx.octorate.com/octobook/resources/widget/js/jquery.js" />
+        <link rel="preload" as="fetch" crossorigin href={`https://book.octorate.com/octobook/site/widget/form.xhtml?sitekey=cfa59f3552d511c8205e1a2bf27d6662&lang=${lang}`} />
+      </>
+    )}
     <title>{metaTitle}</title>
     <meta name="description" content={metaDescription} />
     <meta name="robots" content={robots} />

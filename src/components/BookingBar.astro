@@ -34,7 +34,9 @@ const calLegend = {
 <style is:inline set:html={`:root{--cal-legend:${JSON.stringify(calLegend)}}`}></style>
 <div class="octorate-widget">
   {/* defer, jamais async : form.js s'accroche à l'événement `load` de la fenêtre, un script
-      async arrivé après lui ne s'exécuterait plus. Mesuré le 22/11 : même rendu, même calendrier. */}
+      async arrivé après lui ne s'exécuterait plus. Mesuré le 22/11 : même rendu, même calendrier.
+      Attendre `load` (photos, polices, vidéo) retardait la barre de 2 s : le script juste
+      dessous la démarre dès DOMContentLoaded, qui suit toujours les scripts defer. */}
   <script
     is:inline
     defer
@@ -43,6 +45,17 @@ const calLegend = {
     data-sitekey="cfa59f3552d511c8205e1a2bf27d6662"
     data-lang={lang}
   ></script>
+  <script is:inline>
+    // Démarrage anticipé du widget : on retire son écouteur `load` et on l'appelle
+    // nous-mêmes. Si Octorate renomme ses fonctions, rien ne change : l'écouteur
+    // d'origine reste en place et la barre s'affiche au `load` comme avant.
+    document.addEventListener("DOMContentLoaded", function () {
+      var o = window.octorate, W = o && o.octobook && o.octobook.Widget;
+      if (!W || !W.running || typeof W.show !== "function") return;
+      window.removeEventListener("load", W.show);
+      W.show();
+    });
+  </script>
 </div>
 
 <!-- Alerte en amont : la plage choisie inclut des nuits indisponibles (avant le clic Recherche). -->
