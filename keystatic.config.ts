@@ -25,12 +25,19 @@ const brandMark = () =>
   );
 
 // Config Keystatic : édition multilingue du site (FR / EN / IT) sans code.
-// Éditeur : /keystatic. GitHub en prod, local en dev (cf. PUBLIC_KEYSTATIC_STORAGE).
+// Éditeur : /keystatic. Keystatic Cloud en prod (connexion par e-mail, sans compte
+// GitHub). En dev, PUBLIC_KEYSTATIC_STORAGE choisit "local" (défaut), "github" ou "cloud" ;
+// la prod ne lit PAS cette variable (le .env local vaut "github").
+// Retour arrière vers l'ancien mode GitHub : PROD_STORAGE = "github" (variables
+// KEYSTATIC_GITHUB_* et KEYSTATIC_SECRET gardées sur Vercel pour ça).
 // Chaque page existe en 3 langues : src/data/{fr,en,it}/{page}.json (fichier plat,
 // path sans slash final). Les schémas sont factorisés et réutilisés par langue.
 
-const useGithub =
-  import.meta.env.PROD || import.meta.env.PUBLIC_KEYSTATIC_STORAGE === "github";
+const PROD_STORAGE = "cloud";
+const KEYSTATIC_CLOUD_PROJECT = "huberdiere/huberdiere-site";
+const storageMode = import.meta.env.PROD
+  ? PROD_STORAGE
+  : import.meta.env.PUBLIC_KEYSTATIC_STORAGE || "local";
 
 // ---- Schémas (identiques pour les 3 langues) ----
 
@@ -537,9 +544,13 @@ const pagesCollection = (label: string, dir: string, previewBase: string) =>
   });
 
 export default config({
-  storage: useGithub
-    ? { kind: "github", repo: { owner: "La-Huberdiere", name: "huberdiere-site" } }
-    : { kind: "local" },
+  storage:
+    storageMode === "cloud"
+      ? { kind: "cloud" }
+      : storageMode === "github"
+        ? { kind: "github", repo: { owner: "La-Huberdiere", name: "huberdiere-site" } }
+        : { kind: "local" },
+  cloud: { project: KEYSTATIC_CLOUD_PROJECT },
   ui: {
     brand: { name: "Château de la Huberdière", mark: brandMark },
     navigation: {
